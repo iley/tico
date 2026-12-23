@@ -19,6 +19,8 @@ type Program struct {
 var identifier = regexp.MustCompile("^[A-Za-z][A-Za-z0-9_]{0,7}$")
 var le = binary.LittleEndian
 
+func ValidName(s string) bool { return identifier.MatchString(s) }
+
 func Checksum(b []byte) (s uint16) {
 	for _, v := range b {
 		s += uint16(v)
@@ -54,7 +56,7 @@ func parse(b []byte) (Program, error) {
 		folder = "main"
 	}
 	name := string(bytes.TrimRight(b[64:72], "\x00"))
-	if !identifier.MatchString(name) || !identifier.MatchString(folder) {
+	if !ValidName(name) || !ValidName(folder) {
 		return p, fmt.Errorf("unsupported folder or variable name %q, %q", folder, name)
 	}
 	p.Name = folder + "\\" + name

@@ -38,6 +38,10 @@ func (l *Link) write(cmd byte, data []byte) error {
 	if l.Trace != nil {
 		fmt.Fprintf(l.Trace, "-> % x\n", pkt[:4])
 	}
+	return l.writePacket(pkt)
+}
+
+func (l *Link) writePacket(pkt []byte) error {
 	n, err := l.rw.Write(pkt)
 	if err == nil && n != len(pkt) {
 		return io.ErrShortWrite
@@ -101,9 +105,20 @@ func (l *Link) Probe() error {
 }
 
 func (l *Link) Send(p tifile.Program) error {
-	header := le.AppendUint32(nil, uint32(len(p.Data)))
-	header = append(header, p.Type, byte(len(p.Name)))
-	header = append(header, p.Name...)
+	if err := l.requestSend(p.Name, p.Type, len(p.Data)); err != nil {
+		return err
+	}
+	// Once data transmission starts, a link failure can leave the outcome unknown.
+	if err := l.sendData(append(make([]byte, 4), p.Data...), xdp); err != nil {
+		return fmt.Errorf("%w (check %s with tico verify FILE before retrying)", err, p.Name)
+	}
+	return nil
+}
+
+func (l *Link) requestSend(name string, kind byte, size int) error {
+	header := le.AppendUint32(nil, uint32(size))
+	header = append(header, kind, byte(len(name)))
+	header = append(header, name...)
 	header = append(header, 0)
 	if err := l.write(rts, header); err != nil {
 		return fmt.Errorf("sending request: %w", err)
@@ -117,24 +132,21 @@ func (l *Link) Send(p tifile.Program) error {
 	if err := l.write(ack, nil); err != nil {
 		return fmt.Errorf("acknowledging clearance: %w", err)
 	}
-	// Once data transmission starts, a link failure can leave the outcome unknown.
-	if err := l.sendData(p.Data); err != nil {
-		return fmt.Errorf("%w (check %s with tico verify FILE before retrying)", err, p.Name)
-	}
 	return nil
 }
 
-func (l *Link) sendData(data []byte) error {
-	if err := l.write(xdp, append(make([]byte, 4), data...)); err != nil {
+// Program sends allow status on the XDP acknowledgment and clock updates on EOT.
+func (l *Link) sendData(data []byte, statusCommand byte) error {
+	if err := l.write(xdp, data); err != nil {
 		return fmt.Errorf("data: %w", err)
 	}
-	if _, err := l.expect(ack, true); err != nil {
+	if _, err := l.expect(ack, statusCommand == xdp); err != nil {
 		return fmt.Errorf("data acknowledgment: %w", err)
 	}
 	if err := l.write(eot, nil); err != nil {
 		return fmt.Errorf("sending end of transfer: %w", err)
 	}
-	_, err := l.expect(ack, false)
+	_, err := l.expect(ack, statusCommand == eot)
 	if err != nil {
 		return fmt.Errorf("end of transfer: %w", err)
 	}

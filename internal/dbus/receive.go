@@ -35,6 +35,10 @@ func (l *Link) payload(cmd byte) ([]byte, error) {
 
 func (l *Link) receive(name string, kind, mode byte) ([]byte, []byte, error) {
 	request := append([]byte{0, 0, 0, mode, kind, byte(len(name))}, name...)
+	if kind == clockType {
+		// Only the clock request includes the trailing zero after the name.
+		request = append(request, 0)
+	}
 	if err := l.write(req, request); err != nil {
 		return nil, nil, err
 	}
@@ -48,17 +52,8 @@ func (l *Link) receive(name string, kind, mode byte) ([]byte, []byte, error) {
 	if err := l.write(ack, nil); err != nil {
 		return nil, nil, err
 	}
-	if err := l.write(cts, nil); err != nil {
-		return nil, nil, err
-	}
-	if _, err := l.expect(ack, false); err != nil {
-		return nil, nil, err
-	}
-	data, err := l.payload(xdp)
+	data, err := l.receiveData(cts)
 	if err != nil {
-		return nil, nil, err
-	}
-	if err := l.write(ack, nil); err != nil {
 		return nil, nil, err
 	}
 	if _, err := l.expect(eot, false); err != nil {
@@ -68,6 +63,20 @@ func (l *Link) receive(name string, kind, mode byte) ([]byte, []byte, error) {
 		return nil, nil, err
 	}
 	return h, data, nil
+}
+
+func (l *Link) receiveData(cmd byte) ([]byte, error) {
+	if err := l.write(cmd, nil); err != nil {
+		return nil, err
+	}
+	if _, err := l.expect(ack, false); err != nil {
+		return nil, err
+	}
+	data, err := l.payload(xdp)
+	if err != nil {
+		return nil, err
+	}
+	return data, l.write(ack, nil)
 }
 
 func headerName(h []byte) (string, error) {
@@ -87,34 +96,69 @@ func (l *Link) lookup(path string) (byte, bool, error) {
 	if !ok || len(folder) > 8 || len(name) > 8 || folder == "" || name == "" {
 		return 0, false, fmt.Errorf("invalid path %q", path)
 	}
-	h, d, err := l.receive(folder, 0x1a, 0x1b)
+	entries, err := l.List(folder)
 	if err != nil {
 		return 0, false, err
 	}
-	return directoryAttribute(h, d, folder, name)
+	for _, entry := range entries {
+		if strings.EqualFold(entry.Name, name) {
+			return entry.Attribute, true, nil
+		}
+	}
+	return 0, false, nil
 }
 
-func directoryAttribute(h, d []byte, folder, name string) (byte, bool, error) {
+type Entry struct {
+	Name            string
+	Type, Attribute byte
+	Size            uint32 // Byte count for variables only.
+}
+
+// List returns folders for an empty request, or the variables in one folder.
+func (l *Link) List(folder string) ([]Entry, error) {
+	const folderType = 0x1f
+	mode := byte(0x1b)
+	if folder == "" {
+		mode = folderType
+	} else if !tifile.ValidName(folder) {
+		return nil, fmt.Errorf("invalid folder %q", folder)
+	}
+	h, d, err := l.receive(folder, 0x1a, mode)
+	if err != nil {
+		return nil, err
+	}
+	// A global reply may name the current folder.
 	got, err := headerName(h)
-	if err != nil || !strings.EqualFold(got, folder) || h[4] != 0x1a {
-		return 0, false, fmt.Errorf("unexpected directory header for %s", folder)
+	if err != nil || h[4] != 0x1a || (folder != "" && !strings.EqualFold(got, folder)) {
+		return nil, fmt.Errorf("unexpected directory header for %q", folder)
 	}
 	// The Voyage 200 reports 22 bytes per entry, including 8 extra bytes.
 	width := int(h[3])
 	if (width != 22 && width != 14) || len(d) < 4+width || len(d)-4 != int(le.Uint32(h)&0xffffff) || (len(d)-4)%width != 0 {
-		return 0, false, fmt.Errorf("invalid directory size")
+		return nil, fmt.Errorf("invalid directory size")
 	}
-	d = d[4:]
-	entryName := func(b []byte) string { return strings.SplitN(string(b[:8]), "\x00", 2)[0] }
-	if d[8] != 0x1f || !strings.EqualFold(entryName(d), folder) {
-		return 0, false, fmt.Errorf("invalid folder record")
-	}
-	for d = d[width:]; len(d) > 0; d = d[width:] {
-		if strings.EqualFold(entryName(d), name) {
-			return d[9], true, nil
+	var entries []Entry
+	for offset := 4; offset < len(d); offset += width {
+		record := d[offset : offset+width]
+		name, _, _ := strings.Cut(string(record[:8]), "\x00")
+		if name == "" {
+			return nil, fmt.Errorf("empty directory entry")
 		}
+		if folder == "" && record[8] != folderType {
+			continue // Older AMS versions also list Flash applications here.
+		}
+		if folder != "" && offset == 4 {
+			if record[8] != folderType || !strings.EqualFold(name, folder) {
+				return nil, fmt.Errorf("invalid folder record")
+			}
+			continue
+		}
+		entries = append(entries, Entry{Name: name, Type: record[8], Attribute: record[9], Size: le.Uint32(record[10:]) & 0xffffff})
 	}
-	return 0, false, nil
+	if folder == "" && len(entries) == 0 {
+		return nil, fmt.Errorf("directory contains no folders")
+	}
+	return entries, nil
 }
 
 // Verify compares the stored variable with the original file before execution.

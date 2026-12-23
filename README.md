@@ -1,6 +1,6 @@
 # tico
 
-Send a program or function from your Mac to a TI Voyage 200 over a TI-GRAPH LINK USB (SilverLink) cable. You can use tico from the terminal without installing TI Connect or TiLP.
+Inspect a TI Voyage 200, send programs and functions, and control the calculator from your Mac over a TI-GRAPH LINK USB (SilverLink) cable. You can use tico from the terminal without installing TI Connect or TiLP.
 
 **Hardware testing** — Verified on a Voyage 200 with BASIC programs up to 65,500 bytes, a function, a minimal assembly program, and archived and locked BASIC programs. A duplicate send stopped before writing. Explicit replacement and physical disconnects during a write remain untested. These checks cover storage, not execution.
 
@@ -13,6 +13,40 @@ brew install go libusb
 go build ./cmd/tico
 ```
 
+## Inspect the calculator
+
+Connect the SilverLink to the calculator’s round 2.5 mm port, close other link software and turn the calculator on. Each online command checks readiness first. A busy calculator may refuse a request.
+
+```sh
+./tico probe                  # Check the connection
+./tico ls                     # List folders
+./tico ls main                # Show names, types, byte sizes and storage attributes
+./tico device                 # Show model, versions, battery status and language IDs
+./tico screenshot screen.png  # Save the current display to a new PNG file
+./tico clock                  # Read the calculator's date and time
+./tico clock --sync           # Set it to the Mac's local time
+```
+
+Screenshots capture the 240 × 128 monochrome display. tico refuses to replace an existing file or save a frame with a bad checksum. Directory listings escape non-ASCII names and show unknown types and attributes in hexadecimal.
+
+Clock sync preserves the calculator’s date and time display formats. Run `./tico clock` to check the result.
+
+The new inspection, clock and remote control commands have been tested with simulated replies only.
+
+## Remote control
+
+```sh
+./tico run hello             # Enter main\hello() on the Home screen
+./tico run 'games\demo' -2 0.5
+./tico key ENTER             # Send a single keypress
+```
+
+**Save any unfinished input first.** `run` goes to Home, presses CLEAR twice, types the call and presses ENTER. The default folder is `main`. Quote paths containing a backslash in the shell. Pass decimal arguments separated by spaces. The full call can contain up to 255 characters.
+
+`key` accepts a single printable ASCII character or a case-insensitive key name. Supported names are `ENTER`, `ESC`, `CLEAR`, `HOME`, `DELETE`, `SPACE`, `MODE`, `LEFT`, `RIGHT`, `UP`, `DOWN`, `NEG` (unary minus) and `F1` through `F8`.
+
+The current screen determines what a key does. A successful command confirms receipt of the keys. Check the display to see whether the program ran, especially before retrying an interrupted command.
+
 ## Supported files
 
 Use one TI-BASIC program (`.v2p`), function (`.v2f`) or assembly program (`.v2z`) at a time. Plain text and grouped files are unsupported. TI-89 and TI-92 Plus support over SilverLink is experimental.
@@ -22,7 +56,7 @@ Use one TI-BASIC program (`.v2p`), function (`.v2f`) or assembly program (`.v2z`
 
 ## Send a program
 
-Connect the SilverLink to the calculator’s round 2.5 mm port, close other link software and return to the calculator’s Home screen.
+Return to the calculator’s Home screen before sending.
 
 ```sh
 ./tico probe            # Check the connection
@@ -51,4 +85,4 @@ If a send fails after data transmission starts, the calculator may already have 
 2. Run `./tico verify hello.v2p` with the original file. If it succeeds, there’s no need to resend.
 3. If verification fails, inspect the destination in VAR-LINK before retrying. Even a changed blank line in a BASIC program can cause a mismatch.
 
-Run `TICO_TRACE=1 ./tico probe` to print packet headers to standard error. The same setting works with `send` and `verify`. The trace omits variable contents.
+Run `TICO_TRACE=1 ./tico probe` to print packet headers to standard error. Tracing works with every online command. The trace omits variable contents and masks outgoing key codes.

@@ -167,3 +167,31 @@ func TestLockedReadBack(t *testing.T) {
 		t.Fatal("ignored assembly payload change")
 	}
 }
+
+func TestList(t *testing.T) {
+	for _, width := range []int{14, 22} {
+		h := []byte{byte(width * 2), 0, 0, byte(width), 0x1a, 4, 'm', 'a', 'i', 'n', 3}
+		d := make([]byte, width*2)
+		copy(d, "main")
+		d[8] = 0x1f
+		copy(d[width:], "abcdefgh")
+		copy(d[width+8:], []byte{0x24, 3, 0x56, 0x34, 0x12, 0xff})
+		var out bytes.Buffer
+		folders, err := New(stream{bytes.NewReader(repliesFor(h, d)), &out}).List("")
+		if err != nil || len(folders) != 1 || folders[0].Name != "main" || !bytes.HasPrefix(out.Bytes(), []byte{8, req, 6, 0, 0, 0, 0, 0x1f, 0x1a, 0, 0x39, 0}) {
+			t.Fatalf("folders %v, %v, sent % x", folders, err, out.Bytes())
+		}
+		vars, err := New(stream{bytes.NewReader(repliesFor(h, d)), io.Discard}).List("MAIN")
+		if err != nil || len(vars) != 1 || vars[0] != (Entry{"abcdefgh", 0x24, 3, 0x123456}) {
+			t.Fatalf("variables %v, %v", vars, err)
+		}
+		h[0] = byte(width)
+		if _, err := New(stream{bytes.NewReader(repliesFor(h, d[width:])), io.Discard}).List(""); err == nil {
+			t.Fatal("accepted directory without folders")
+		}
+		vars, err = New(stream{bytes.NewReader(repliesFor(h, d[:width])), io.Discard}).List("main")
+		if err != nil || len(vars) != 0 {
+			t.Fatalf("empty folder %v, %v", vars, err)
+		}
+	}
+}
