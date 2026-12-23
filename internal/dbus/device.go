@@ -68,9 +68,14 @@ func (l *Link) clockData() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Voyage 200 AMS 3.10 returns an unnamed Clock VAR with a size of
+	// 12, excluding the four padding bytes in the 16-byte data packet.
 	name, err := headerName(h)
-	if err != nil || h[4] != clockType || !strings.EqualFold(name, "Clock") || len(b) != 16 {
-		return nil, fmt.Errorf("invalid clock response")
+	if err != nil || h[4] != clockType || (name != "" && !strings.EqualFold(name, "Clock")) {
+		return nil, fmt.Errorf("invalid clock header")
+	}
+	if len(b) != 16 {
+		return nil, fmt.Errorf("invalid clock data length %d, want 16", len(b))
 	}
 	return b, nil
 }

@@ -18,7 +18,7 @@ tico is a Go CLI for inspecting and controlling a TI Voyage 200 and sending prog
 
 ## Testing calculator commands
 
-The new listing, device, screenshot, remote control and clock commands have simulated tests only. CLI tests can use `prepare` with a simulated link. Keep hardware checks explicit. `run` clears the Home input line and a key acknowledgment does not confirm program execution.
+Device information and clock read, sync and read-back worked on a Voyage 200 running AMS 3.10. Its clock response has an empty name and reports 12 bytes before padding. The standalone listing, screenshot and remote control commands have simulated tests only. CLI tests can use `prepare` with a simulated link. Keep hardware checks explicit. `run` clears the Home input line and a key acknowledgment does not confirm program execution.
 
 ## Verifying sends
 

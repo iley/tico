@@ -36,7 +36,9 @@ func TestDevice(t *testing.T) {
 }
 
 func TestClock(t *testing.T) {
-	h := []byte{16, 0, 0, 0, 0x18, 5, 'C', 'l', 'o', 'c', 'k', 0}
+	// Observed on a Voyage 200 running AMS 3.10, including the read
+	// that precedes a clock sync.
+	h := []byte{12, 0, 0, 0, 0x18, 0}
 	// repliesFor supplies the first four padding bytes.
 	data := []byte{0, 0, 7, 232, 2, 29, 13, 14, 15, 3, 24, 0xff}
 	reply := repliesFor(h, data)
@@ -49,9 +51,16 @@ func TestClock(t *testing.T) {
 	if err != nil || got.Format(time.DateTime) != "2024-02-29 13:14:15" || !bytes.Equal(out.Bytes(), want) {
 		t.Fatalf("clock: %v, %v, sent % x", got, err, out.Bytes())
 	}
+	named := []byte{16, 0, 0, 0, 0x18, 5, 'C', 'l', 'o', 'c', 'k', 0}
+	if t2, err := New(stream{bytes.NewReader(repliesFor(named, data)), io.Discard}).Clock(); err != nil || t2 != got {
+		t.Fatalf("named clock: %v, %v", t2, err)
+	}
+	named[6] = 'B'
+	wrongType := bytes.Clone(h)
+	wrongType[4] = 0x12
 	badDate := bytes.Clone(data)
 	badDate[5] = 30
-	for _, bad := range [][]byte{repliesFor(h, badDate), repliesFor(h, data[:11]), repliesFor(h[:5], data)} {
+	for _, bad := range [][]byte{repliesFor(h, badDate), repliesFor(h, data[:11]), repliesFor(h[:5], data), repliesFor(named, data), repliesFor(wrongType, data)} {
 		if _, err := New(stream{bytes.NewReader(bad), io.Discard}).Clock(); err == nil {
 			t.Fatalf("accepted invalid clock reply % x", bad)
 		}

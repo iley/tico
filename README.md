@@ -31,7 +31,7 @@ Screenshots capture the 240 × 128 monochrome display. tico refuses to replace a
 
 Clock sync preserves the calculator’s date and time display formats. Run `./tico clock` to check the result.
 
-The new inspection, clock and remote control commands have been tested with simulated replies only.
+Device information, clock reading and clock sync were tested on a Voyage 200 running AMS 3.10. The standalone listing, screenshot and remote control commands have been tested with simulated replies only.
 
 ## Remote control
 
