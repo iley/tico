@@ -79,6 +79,15 @@ func (c *Cable) Close() {
 func (c *Cable) bulk(ep C.uchar, b []byte) (int, error) {
 	var n C.int
 	rc := C.libusb_bulk_transfer(c.handle, ep, (*C.uchar)(&b[0]), C.int(len(b)), &n, 5000)
+	if rc == C.LIBUSB_ERROR_PIPE || rc == C.LIBUSB_ERROR_TIMEOUT {
+		// Recover both endpoints for the next command. Never replay a write.
+		for _, endpoint := range []C.uchar{c.out, c.in} {
+			if reset := C.libusb_clear_halt(c.handle, endpoint); reset < 0 {
+				return int(n), fmt.Errorf("clearing stalled SilverLink: %w", usbError(reset))
+			}
+		}
+		return int(n), fmt.Errorf("%w (SilverLink endpoints cleared, check with tico probe)", usbError(rc))
+	}
 	if rc < 0 {
 		return int(n), usbError(rc)
 	}
@@ -94,6 +103,10 @@ func (c *Cable) Read(b []byte) (int, error) {
 	// One USB packet can contain both an ACK and the next command.
 	if len(c.pending) == 0 {
 		n, err := c.bulk(c.in, c.buf)
+		// A zero-length USB packet may terminate a full-size bulk transfer.
+		if err == io.ErrNoProgress {
+			n, err = c.bulk(c.in, c.buf)
+		}
 		if err != nil {
 			return 0, err
 		}

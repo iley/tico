@@ -2,6 +2,7 @@ package dbus
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"testing"
 	"testing/iotest"
@@ -94,5 +95,75 @@ func TestDirectory(t *testing.T) {
 		if _, err := New(stream{bytes.NewReader(repliesFor(bad, d)), io.Discard}).Exists("main\\abc"); err == nil {
 			t.Errorf("accepted invalid directory header % x", bad)
 		}
+	}
+}
+
+func TestVerifyStorage(t *testing.T) {
+	h := []byte{3, 0, 0, 0, 0x12, 1, 'a', 0}
+	directory := []byte{44, 0, 0, 22, 0x1a, 4, 'm', 'a', 'i', 'n', 3}
+	d := make([]byte, 44)
+	copy(d, "main")
+	d[8] = 0x1f
+	d[22] = 'a'
+	d[30] = 0x12
+	for _, tc := range []struct {
+		kind, attr byte
+		ok         bool
+	}{
+		{0x26, 1, true}, {0x26, 0, false}, {0x27, 3, true}, {0x27, 1, false},
+	} {
+		t.Run(fmt.Sprintf("%02x-%02x", tc.kind, tc.attr), func(t *testing.T) {
+			t.Parallel()
+			p := tifile.Program{Name: `main\a`, Type: tc.kind, BaseType: 0x12, Data: []byte{0, 1, 0xdc}}
+			entries := bytes.Clone(d)
+			entries[31] = tc.attr
+			replies := append(repliesFor(h, p.Data), repliesFor(directory, entries)...)
+			err := New(stream{bytes.NewReader(replies), io.Discard}).Verify(p)
+			if (err == nil) != tc.ok {
+				t.Fatalf("verify: %v", err)
+			}
+		})
+	}
+}
+
+func TestMaximumTransfer(t *testing.T) {
+	p := tifile.Program{Name: `main\a`, BaseType: 0x12, Type: 0x12, Data: bytes.Repeat([]byte{0xff}, 65531)}
+	h := []byte{0xfb, 0xff, 0, 0, 0x12, 1, 'a', 0}
+	replies := []byte{0x88, ack, 0, 0, 0x88, cts, 0, 0, 0x88, ack, 0, 0, 0x88, ack, 0, 0}
+	replies = append(replies, repliesFor(h, p.Data)...)
+	var out bytes.Buffer
+	l := New(stream{bytes.NewReader(replies), &out})
+	if err := l.Send(p); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Verify(p); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(out.Bytes(), []byte{8, xdp, 0xff, 0xff, 0, 0, 0, 0}) {
+		t.Fatal("missing full-size data packet")
+	}
+}
+
+func TestLockedReadBack(t *testing.T) {
+	p := tifile.Program{Type: 0x26, BaseType: 0x12, Data: []byte("\x00\x1b()\rPrgm\r\r\rEndPrgm\x00\x00\x08\x19\xe4\xe5\x00\x00\x08\xdc")}
+	got := bytes.Clone(p.Data)
+	got[len(got)-3] = 1
+	if !matchesData(p, got) {
+		t.Fatal("rejected AMS lock bit")
+	}
+	for i := range got {
+		bad := bytes.Clone(got)
+		bad[i] ^= 2
+		if matchesData(p, bad) {
+			t.Errorf("accepted corruption at %d", i)
+		}
+	}
+	p.Type = 0x12
+	if matchesData(p, got) {
+		t.Fatal("ignored unexpected lock bit")
+	}
+	p.Type, p.BaseType = 0x26, 0x21
+	if matchesData(p, got) {
+		t.Fatal("ignored assembly payload change")
 	}
 }

@@ -119,7 +119,7 @@ func (l *Link) Send(p tifile.Program) error {
 	}
 	// Once data transmission starts, a link failure can leave the outcome unknown.
 	if err := l.sendData(p.Data); err != nil {
-		return fmt.Errorf("%w (check %s on the calculator before retrying)", err, p.Name)
+		return fmt.Errorf("%w (check %s with tico verify FILE before retrying)", err, p.Name)
 	}
 	return nil
 }
