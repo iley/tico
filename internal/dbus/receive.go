@@ -2,6 +2,7 @@ package dbus
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -14,6 +15,8 @@ const (
 	req      = 0xa2
 	variable = 0x06
 )
+
+var errChecksum = errors.New("checksum mismatch")
 
 func (l *Link) payload(cmd byte) ([]byte, error) {
 	n, err := l.header(cmd)
@@ -28,7 +31,7 @@ func (l *Link) payload(cmd byte) ([]byte, error) {
 		return nil, err
 	}
 	if tifile.Checksum(b[:n]) != le.Uint16(b[n:]) {
-		return nil, fmt.Errorf("checksum mismatch for packet %02x", cmd)
+		return b[:n], fmt.Errorf("%w for packet %02x", errChecksum, cmd)
 	}
 	return b[:n], nil
 }
@@ -73,7 +76,13 @@ func (l *Link) receiveData(cmd byte) ([]byte, error) {
 		return nil, err
 	}
 	data, err := l.payload(xdp)
-	if err != nil {
+	// Like TiLP, tolerate a bad screen checksum. Voyage 200 AMS 3.10
+	// can send identical, complete frames with a consistently wrong sum.
+	if cmd == scr && l.id == 0x88 && len(data) == screenBytes && errors.Is(err, errChecksum) {
+		if l.Trace != nil {
+			fmt.Fprintln(l.Trace, "accepting complete screen despite checksum mismatch")
+		}
+	} else if err != nil {
 		return nil, err
 	}
 	return data, l.write(ack, nil)

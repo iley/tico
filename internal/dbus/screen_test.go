@@ -2,6 +2,7 @@ package dbus
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"io"
 	"strings"
@@ -49,8 +50,27 @@ func TestScreenshot(t *testing.T) {
 	}
 }
 
+func TestVoyageScreenChecksum(t *testing.T) {
+	reply := screenReply(0x88, make([]byte, 3840))
+	reply[len(reply)-1] ^= 1
+	var out, trace bytes.Buffer
+	l := New(stream{bytes.NewReader(reply), &out})
+	l.Trace = &trace
+	if _, err := l.Screenshot(); err != nil || !bytes.HasSuffix(out.Bytes(), []byte{8, ack, 0, 0}) || !strings.Contains(trace.String(), "checksum mismatch") {
+		t.Fatalf("capture: %v, sent % x, trace %s", err, out.Bytes(), trace.String())
+	}
+	// The same XDP bytes must fail when requested by CTS.
+	out.Reset()
+	l = New(stream{bytes.NewReader(reply), &out})
+	if _, err := l.receiveData(cts); !errors.Is(err, errChecksum) || out.Len() != 4 {
+		t.Fatalf("non-screen data: %v, sent % x", err, out.Bytes())
+	}
+}
+
 func TestScreenshotErrors(t *testing.T) {
-	bad := screenReply(0x88, make([]byte, 3840))
+	bad := screenReply(0x98, make([]byte, 3840))
+	short := screenReply(0x88, make([]byte, 3839))
+	short[8] ^= 1
 	bad[8] ^= 1
 	for _, tc := range []struct {
 		reply []byte
@@ -58,6 +78,7 @@ func TestScreenshotErrors(t *testing.T) {
 	}{
 		{[]byte{0x88, ack, 0, 1}, "unexpected status"},
 		{bad, "checksum mismatch"},
+		{short, "checksum mismatch"},
 		{bad[:len(bad)-1], "unexpected EOF"},
 		{screenReply(0x88, make([]byte, 3839)), "invalid screen size"},
 		{screenReply(0x88, make([]byte, 3841)), "invalid screen size"},

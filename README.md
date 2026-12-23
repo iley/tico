@@ -27,11 +27,11 @@ Connect the SilverLink to the calculator’s round 2.5 mm port, close other link
 ./tico clock --sync           # Set it to the Mac's local time
 ```
 
-Screenshots capture the 240 × 128 monochrome display. tico refuses to replace an existing file or save a frame with a bad checksum. Directory listings escape non-ASCII names and show unknown types and attributes in hexadecimal.
+Screenshots capture the 240 × 128 monochrome display. tico refuses to replace an existing file. Voyage 200 AMS 3.10 can report an incorrect screen checksum. For Voyage 200 and TI-92 Plus captures, tico accepts a complete 3,840-byte frame in that case and logs the mismatch with `TICO_TRACE=1`. Inspect the PNG for visual errors. Directory listings escape non-ASCII names and show unknown types and attributes in hexadecimal.
 
 Clock sync preserves the calculator’s date and time display formats. Run `./tico clock` to check the result.
 
-Device information, clock reading and clock sync were tested on a Voyage 200 running AMS 3.10. The standalone listing, screenshot and remote control commands have been tested with simulated replies only.
+Screenshots, device information, clock reading and clock sync were tested on a Voyage 200 running AMS 3.10. The standalone listing and remote control commands have been tested with simulated replies only.
 
 ## Remote control
 
