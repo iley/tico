@@ -29,3 +29,5 @@ Check the folder and name shown by `info` before sending. **A matching variable 
 ```
 
 Use one TI-BASIC program (`.v2p`), function (`.v2f`) or assembly program (`.v2z`) at a time. Plain text and grouped files are unsupported. TI-89 and TI-92 Plus support over SilverLink is experimental.
+
+If a send fails after data transmission starts, check the destination in VAR-LINK before retrying. The calculator may have stored the variable even if tico missed the final acknowledgment. tico does not automatically retry transfers.

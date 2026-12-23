@@ -15,3 +15,7 @@ tico is a Go CLI for sending programs to the TI Voyage 200 over SilverLink. The 
 - Keep README.md current for users and AGENTS.md current for contributors.
 - Format changed Go files with `gofmt`. Run `go test ./...`, `go vet ./...` and `go build ./cmd/tico` from the repository root.
 - Review the diff and commit your changes after every completed task. Leave unrelated edits untouched.
+
+## Verifying sends
+
+For a requested hardware test, confirm the destination is unused in VAR-LINK and matches `tico info`. Record the calculator model, OS version, file size and CLI result. Verify the destination and contents on the calculator even if the final acknowledgment fails. Check that a subsequent `tico probe` succeeds before another transfer.

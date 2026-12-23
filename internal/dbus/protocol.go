@@ -53,12 +53,15 @@ func (l *Link) expect(cmd byte, allowStatus bool) (uint16, error) {
 	l.id = h[0]
 	status := le.Uint16(h[2:])
 	if h[1] == 0x36 {
-		if status > 16 {
+		if status == 0 || status > 16 {
 			return 0, fmt.Errorf("invalid rejection packet")
 		}
 		b := make([]byte, int(status)+2)
 		if _, err := io.ReadFull(l.rw, b); err != nil {
 			return 0, err
+		}
+		if tifile.Checksum(b[:status]) != le.Uint16(b[status:]) {
+			return 0, fmt.Errorf("rejection packet checksum mismatch")
 		}
 		return 0, fmt.Errorf("calculator rejected transfer (code % x)", b[:status])
 	}
@@ -88,7 +91,7 @@ func (l *Link) Send(p tifile.Program) error {
 	header = append(header, p.Name...)
 	header = append(header, 0)
 	if err := l.write(rts, header); err != nil {
-		return err
+		return fmt.Errorf("sending request: %w", err)
 	}
 	if _, err := l.expect(ack, false); err != nil {
 		return fmt.Errorf("request: %w", err)
@@ -97,16 +100,24 @@ func (l *Link) Send(p tifile.Program) error {
 		return fmt.Errorf("waiting for clearance: %w", err)
 	}
 	if err := l.write(ack, nil); err != nil {
-		return err
+		return fmt.Errorf("acknowledging clearance: %w", err)
 	}
-	if err := l.write(xdp, append(make([]byte, 4), p.Data...)); err != nil {
+	// Once data transmission starts, a link failure can leave the outcome unknown.
+	if err := l.sendData(p.Data); err != nil {
+		return fmt.Errorf("%w (check %s on the calculator before retrying)", err, p.Name)
+	}
+	return nil
+}
+
+func (l *Link) sendData(data []byte) error {
+	if err := l.write(xdp, append(make([]byte, 4), data...)); err != nil {
 		return fmt.Errorf("data: %w", err)
 	}
 	if _, err := l.expect(ack, true); err != nil {
 		return fmt.Errorf("data acknowledgment: %w", err)
 	}
 	if err := l.write(eot, nil); err != nil {
-		return err
+		return fmt.Errorf("sending end of transfer: %w", err)
 	}
 	_, err := l.expect(ack, false)
 	if err != nil {
