@@ -4,9 +4,9 @@ tico is a Go CLI for sending programs to the TI Voyage 200 over SilverLink. Read
 
 ## Code map
 
-- `cmd/tico` handles CLI arguments, output and calculator compatibility checks.
+- `cmd/tico` handles CLI arguments, output, calculator compatibility and the send sequence. It checks the destination before calling `Link.Send` and calls `Link.Verify` afterward.
 - `internal/tifile` reads and validates single-variable TI-68k files.
-- `internal/dbus` implements TI’s link protocol over `io.ReadWriter`. Tests simulate calculator replies, including the lock bit AMS sets on BASIC read-back.
+- `internal/dbus` implements TI’s link protocol over `io.ReadWriter`. `protocol.go` handles packet framing and sends. `receive.go` handles directory lookups and read-back, including the lock bit AMS sets on BASIC programs.
 - `internal/silverlink` handles USB through cgo and libusb.
 - For protocol details, see [TiLP libraries](https://github.com/debrouxl/tilibs/tree/6dba390e7390c4b98ae96287b39a3971c331fbef), especially `calc_9x.cc`, `cmd68k.cc`, `dbus_pkt.cc`, `files9x.cc` and `linux/link_usb1.cc`.
 
@@ -18,4 +18,6 @@ tico is a Go CLI for sending programs to the TI Voyage 200 over SilverLink. Read
 
 ## Verifying sends
 
-For a requested hardware test, use the default directory check and a fresh name. Record the calculator model, OS version if known, file size, CLI result and cleanup path. Use `tico verify FILE` to check stored contents if the final acknowledgment fails. Check that a subsequent `tico probe` succeeds before another transfer.
+For a requested hardware test, use the default directory check and a fresh name. Record the calculator model, OS version if known, file size, CLI result and cleanup path. After a failed final acknowledgment, run `./tico probe` and then `./tico verify FILE` with the original file before considering a retry. Confirm a successful probe between transfers.
+
+Hardware testing covered a simulated loss of the final acknowledgment on the Mac. Physical disconnection during a write, explicit replacement and extended stress testing remain untested.

@@ -13,6 +13,13 @@ brew install go libusb
 go build ./cmd/tico
 ```
 
+## Supported files
+
+Use one TI-BASIC program (`.v2p`), function (`.v2f`) or assembly program (`.v2z`) at a time. Plain text and grouped files are unsupported. TI-89 and TI-92 Plus support over SilverLink is experimental.
+
+- The variable data size shown by `info` must be at most 65,531 bytes. This excludes the file container.
+- Folder and variable names must each start with an ASCII letter and contain up to eight ASCII letters, digits or underscores. An empty folder field defaults to `main`.
+
 ## Send a program
 
 Connect the SilverLink to the calculator’s round 2.5 mm port, close other link software and return to the calculator’s Home screen.
@@ -36,8 +43,12 @@ A successful send includes a byte-for-byte comparison with the stored variable. 
 
 **Only use `./tico send --overwrite hello.v2p` if you intend to replace the destination.** This skips the duplicate-name refusal without another prompt. If tico cannot check the directory, it stops even with `--overwrite`.
 
-Use one TI-BASIC program (`.v2p`), function (`.v2f`) or assembly program (`.v2z`) at a time. Plain text and grouped files are unsupported. TI-89 and TI-92 Plus support over SilverLink is experimental.
+## Troubleshooting
 
-If a send fails after data transmission starts, try `tico verify FILE` or check the destination in VAR-LINK before retrying. The calculator may have stored the variable even if tico missed the final acknowledgment. tico does not automatically retry transfers. After a USB timeout or stall, tico attempts to clear both SilverLink endpoints. Return to Home and run `tico probe` before verifying. If the probe still fails, reconnect the cable.
+If a send fails after data transmission starts, the calculator may already have stored the variable. tico never retries a transfer automatically.
 
-For troubleshooting, set `TICO_TRACE=1` to print packet headers to standard error. The trace omits variable contents.
+1. Return to Home and run `./tico probe`. After a USB timeout or stall, tico attempts to clear both SilverLink endpoints. If the probe still fails, reconnect the cable and probe again.
+2. Run `./tico verify hello.v2p` with the original file. If it succeeds, there’s no need to resend.
+3. If verification fails, inspect the destination in VAR-LINK before retrying. Even a changed blank line in a BASIC program can cause a mismatch.
+
+Run `TICO_TRACE=1 ./tico probe` to print packet headers to standard error. The same setting works with `send` and `verify`. The trace omits variable contents.
