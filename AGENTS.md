@@ -20,6 +20,10 @@ tico is a Go CLI for inspecting and controlling a TI Voyage 200 and sending prog
 
 Device information and clock read, sync and read-back worked on a Voyage 200 running AMS 3.10. Its clock response has an empty name and reports 12 bytes before padding. Screenshot capture worked on the same calculator with a mismatched checksum. Limit this exception to complete screen replies on link ID 0x88. The standalone listing and remote control commands have simulated tests only. CLI tests can use `prepare` with a simulated link. Keep hardware checks explicit. `run` clears the Home input line and a key acknowledgment does not confirm program execution.
 
+## Removing variables
+
+`cmd/tico/remove.go` confirms the full path and rechecks the directory entry before calling `Link.Delete` in `internal/dbus/delete.go`. DEL selects by name only. Require both acknowledgments and verify absence with a fresh listing. Never retry automatically. Tests use simulated replies. For an explicitly requested hardware deletion test, use only a disposable variable created for that test.
+
 ## Verifying sends
 
 For a requested hardware test, use the default directory check and a fresh name. Record the calculator model, OS version if known, file size, CLI result and cleanup path. After a failed final acknowledgment, run `./tico probe` and then `./tico verify FILE` with the original file before considering a retry. Confirm a successful probe between transfers.

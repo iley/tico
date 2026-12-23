@@ -96,25 +96,25 @@ func headerName(h []byte) (string, error) {
 }
 
 func (l *Link) Exists(path string) (bool, error) {
-	_, found, err := l.lookup(path)
+	_, found, err := l.Lookup(path)
 	return found, err
 }
 
-func (l *Link) lookup(path string) (byte, bool, error) {
+func (l *Link) Lookup(path string) (Entry, bool, error) {
 	folder, name, ok := strings.Cut(path, "\\")
-	if !ok || len(folder) > 8 || len(name) > 8 || folder == "" || name == "" {
-		return 0, false, fmt.Errorf("invalid path %q", path)
+	if !ok || !tifile.ValidName(folder) || !tifile.ValidName(name) {
+		return Entry{}, false, fmt.Errorf("invalid path %q", path)
 	}
 	entries, err := l.List(folder)
 	if err != nil {
-		return 0, false, err
+		return Entry{}, false, err
 	}
 	for _, entry := range entries {
 		if strings.EqualFold(entry.Name, name) {
-			return entry.Attribute, true, nil
+			return entry, true, nil
 		}
 	}
-	return 0, false, nil
+	return Entry{}, false, nil
 }
 
 type Entry struct {
@@ -195,17 +195,17 @@ func (l *Link) Verify(p tifile.Program) error {
 	// Only the directory tells us whether AMS applied the requested attribute.
 	if p.Type == 0x26 || p.Type == 0x27 {
 		time.Sleep(250 * time.Millisecond)
-		attr, found, err := l.lookup(p.Name)
+		entry, found, err := l.Lookup(p.Name)
 		if err != nil {
 			return fmt.Errorf("checking storage attribute: %w", err)
 		}
 		if !found {
 			return fmt.Errorf("%s missing from directory", p.Name)
 		}
-		if p.Type == 0x26 && attr != 1 {
+		if p.Type == 0x26 && entry.Attribute != 1 {
 			return fmt.Errorf("%s is not locked", p.Name)
 		}
-		if p.Type == 0x27 && attr != 3 {
+		if p.Type == 0x27 && entry.Attribute != 3 {
 			return fmt.Errorf("%s is not archived", p.Name)
 		}
 	}

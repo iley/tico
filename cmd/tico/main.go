@@ -17,6 +17,7 @@ const usage = `Usage:
   tico send [--overwrite] FILE Send and verify one program or function
   tico verify FILE             Compare the stored variable with the file
   tico ls [FOLDER]             List folders or the contents of one folder
+  tico rm NAME                 Confirm and delete one variable (default folder main)
   tico device                  Show calculator versions and battery status
   tico screenshot FILE         Save the display as a new PNG file
   tico key KEY                 Press one key (e.g. ENTER, ESC, LEFT, F1)
@@ -26,7 +27,7 @@ const usage = `Usage:
 type command func(*dbus.Link) error
 
 // Validate all arguments before opening the cable. Offline commands finish here.
-func prepare(args []string, out io.Writer) (command, error) {
+func prepare(args []string, in io.Reader, out io.Writer) (command, error) {
 	if len(args) == 0 || len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		_, err := fmt.Fprintln(out, usage)
 		return nil, err
@@ -50,6 +51,14 @@ func prepare(args []string, out io.Writer) (command, error) {
 				}
 			}
 			return func(l *dbus.Link) error { return list(l, folder, out) }, nil
+		}
+	case "rm":
+		if len(args) == 1 {
+			path, err := dbus.VariablePath(args[0])
+			if err != nil {
+				return nil, err
+			}
+			return func(l *dbus.Link) error { return remove(l, path, in, out) }, nil
 		}
 	case "device":
 		if len(args) == 0 {
@@ -140,7 +149,7 @@ func clock(l *dbus.Link, sync bool, out io.Writer) error {
 }
 
 func run(args []string) error {
-	cmd, err := prepare(args, os.Stdout)
+	cmd, err := prepare(args, os.Stdin, os.Stdout)
 	if err != nil || cmd == nil {
 		return err
 	}

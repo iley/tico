@@ -5,8 +5,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-
-	"tico/internal/tifile"
 )
 
 // AMS key codes from TiLP's keys92p.h and keys89.h.
@@ -44,19 +42,16 @@ var decimal = regexp.MustCompile(`^-?([0-9]+(\.[0-9]*)?|\.[0-9]+)$`)
 
 // Run validates the entire invocation before any keys can reach the calculator.
 func Run(path string, args []string) (Keys, error) {
-	folder, name, qualified := strings.Cut(path, `\`)
-	if !qualified {
-		folder, name = "main", path
-	}
-	if !tifile.ValidName(folder) || !tifile.ValidName(name) {
-		return Keys{}, fmt.Errorf("invalid program path %q", path)
+	path, err := VariablePath(path)
+	if err != nil {
+		return Keys{}, err
 	}
 	for i, arg := range args {
 		if !decimal.MatchString(arg) {
 			return Keys{}, fmt.Errorf("argument %d must be a decimal number", i+1)
 		}
 	}
-	call := folder + `\` + name + "(" + strings.Join(args, ",") + ")"
+	call := path + "(" + strings.Join(args, ",") + ")"
 	// Limit the duration of a remote typing operation.
 	if len(call) > 255 {
 		return Keys{}, fmt.Errorf("program invocation exceeds 255 characters")

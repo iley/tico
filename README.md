@@ -33,6 +33,21 @@ Clock sync preserves the calculator’s date and time display formats. Run `./ti
 
 Screenshots, device information, clock reading and clock sync were tested on a Voyage 200 running AMS 3.10. The standalone listing and remote control commands have been tested with simulated replies only.
 
+## Delete a variable
+
+**Deletion is permanent.** Save a copy first. Use one variable name, optionally qualified with a folder. Quote the backslash in the shell.
+
+```sh
+./tico rm hello          # Targets main\hello
+./tico rm 'games\demo'   # Targets games\demo
+```
+
+Check the displayed path, type, size and storage attribute. To confirm, type the full path exactly as shown (for example, `main\hello`) and press Enter. Press Enter alone to cancel. tico refuses folders, Flash applications and unknown types.
+
+tico rechecks the directory entry before deleting and verifies that the name is gone afterward. Avoid editing the variable during confirmation. The calculator deletes by name, so a replacement with identical metadata is indistinguishable. If the link fails, check `./tico ls FOLDER` before retrying. tico never retries deletion automatically.
+
+`rm` has only been tested with simulated calculator replies.
+
 ## Remote control
 
 ```sh

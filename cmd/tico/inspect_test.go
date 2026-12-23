@@ -22,12 +22,12 @@ func TestPrepare(t *testing.T) {
 		{"key"}, {"key", "enter", "enter"}, {"key", "bogus"}, {"run"}, {"run", "a()"}, {"run", "a", "1)"},
 		{"clock", "sync"}, {"clock", "--sync", "extra"}, {"verify", "--overwrite", "file"},
 	} {
-		if cmd, err := prepare(args, io.Discard); err == nil || cmd != nil {
+		if cmd, err := prepare(args, nil, io.Discard); err == nil || cmd != nil {
 			t.Errorf("accepted %q", args)
 		}
 	}
 	for _, args := range [][]string{{"ls"}, {"ls", "main"}, {"device"}, {"key", "ENTER"}, {"run", "hello", "-1", "2.5"}, {"clock"}, {"clock", "--sync"}} {
-		if cmd, err := prepare(args, io.Discard); err != nil || cmd == nil {
+		if cmd, err := prepare(args, nil, io.Discard); err != nil || cmd == nil {
 			t.Errorf("%q: %v", args, err)
 		}
 	}
@@ -69,7 +69,7 @@ func TestInspect(t *testing.T) {
 		{[]string{"device"}, simulated(ack, ack, version), "Model: Voyage 200 OS: 3.10 Boot: 1.07 Hardware: 3 Battery: good Language ID: 9 (sub-language 1)"},
 	} {
 		var out bytes.Buffer
-		cmd, err := prepare(tc.args, &out)
+		cmd, err := prepare(tc.args, nil, &out)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -81,7 +81,7 @@ func TestInspect(t *testing.T) {
 
 func TestScreenshotFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "display.png")
-	cmd, err := prepare([]string{"screenshot", path}, io.Discard)
+	cmd, err := prepare([]string{"screenshot", path}, nil, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
