@@ -11,7 +11,8 @@ import (
 
 type Program struct {
 	Model, Name, Kind string
-	Type              byte
+	Type              byte // Transfer type, including lock or archive attributes.
+	BaseType          byte // Original file type for read-back requests.
 	Data              []byte
 }
 
@@ -58,6 +59,7 @@ func parse(b []byte) (Program, error) {
 	}
 	p.Name = folder + "\\" + name
 	p.Type = b[72]
+	p.BaseType = p.Type
 	switch p.Type {
 	case 0x12:
 		p.Kind = "BASIC program"

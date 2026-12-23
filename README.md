@@ -2,7 +2,7 @@
 
 Send a program or function from your Mac to a TI Voyage 200 over a TI-GRAPH LINK USB (SilverLink) cable. You can use tico from the terminal without installing TI Connect or TiLP.
 
-**Prototype status** — The connection check works on real hardware. Program transfers have only been tested in simulation.
+**Hardware testing** — Two TI-BASIC programs (29 and 4,119 bytes) passed byte-for-byte read-back on a Voyage 200. A duplicate send stopped before writing. Functions, assembly, locked and archived variables, and explicit replacement still need hardware testing.
 
 ## Build on macOS
 
@@ -22,12 +22,22 @@ Connect the SilverLink to the calculator’s round 2.5 mm port, close other link
 ./tico info hello.v2p   # Check the file and show its destination offline
 ```
 
-Check the folder and name shown by `info` before sending. **A matching variable on the calculator may be overwritten without a prompt.**
+Check the folder and name shown by `info` before sending. The folder must already exist. By default, tico checks the folder and refuses to replace an existing variable of any type.
 
 ```sh
 ./tico send hello.v2p
 ```
 
+A successful send includes a byte-for-byte comparison with the stored variable. You can repeat the comparison without writing anything. Do this before editing or running the program, since the calculator may change its stored representation.
+
+```sh
+./tico verify hello.v2p
+```
+
+**Only use `./tico send --overwrite hello.v2p` if you intend to replace the destination.** This skips the duplicate-name refusal without another prompt. If tico cannot check the directory, it stops even with `--overwrite`.
+
 Use one TI-BASIC program (`.v2p`), function (`.v2f`) or assembly program (`.v2z`) at a time. Plain text and grouped files are unsupported. TI-89 and TI-92 Plus support over SilverLink is experimental.
 
-If a send fails after data transmission starts, check the destination in VAR-LINK before retrying. The calculator may have stored the variable even if tico missed the final acknowledgment. tico does not automatically retry transfers.
+If a send fails after data transmission starts, try `tico verify FILE` or check the destination in VAR-LINK before retrying. The calculator may have stored the variable even if tico missed the final acknowledgment. tico does not automatically retry transfers.
+
+For troubleshooting, set `TICO_TRACE=1` to print packet headers to standard error. The trace omits variable contents.

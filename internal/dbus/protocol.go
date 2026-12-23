@@ -24,8 +24,9 @@ func New(rw io.ReadWriter) *Link { return &Link{rw: rw} }
 func (l *Link) ID() byte { return l.id }
 
 type Link struct {
-	rw io.ReadWriter
-	id byte
+	rw    io.ReadWriter
+	id    byte
+	Trace io.Writer // Optional packet headers only, never variable contents.
 }
 
 func (l *Link) write(cmd byte, data []byte) error {
@@ -33,6 +34,9 @@ func (l *Link) write(cmd byte, data []byte) error {
 	if len(data) > 0 {
 		pkt = append(pkt, data...)
 		pkt = le.AppendUint16(pkt, tifile.Checksum(data))
+	}
+	if l.Trace != nil {
+		fmt.Fprintf(l.Trace, "-> % x\n", pkt[:4])
 	}
 	n, err := l.rw.Write(pkt)
 	if err == nil && n != len(pkt) {
@@ -42,10 +46,13 @@ func (l *Link) write(cmd byte, data []byte) error {
 }
 
 // ACK uses the length field for status and has no payload.
-func (l *Link) expect(cmd byte, allowStatus bool) (uint16, error) {
+func (l *Link) header(cmd byte) (uint16, error) {
 	var h [4]byte
 	if _, err := io.ReadFull(l.rw, h[:]); err != nil {
 		return 0, err
+	}
+	if l.Trace != nil {
+		fmt.Fprintf(l.Trace, "<- % x\n", h)
 	}
 	if (h[0] != 0x88 && h[0] != 0x98) || (l.id != 0 && l.id != h[0]) {
 		return 0, fmt.Errorf("unexpected calculator ID %02x", h[0])
@@ -65,10 +72,18 @@ func (l *Link) expect(cmd byte, allowStatus bool) (uint16, error) {
 		}
 		return 0, fmt.Errorf("calculator rejected transfer (code % x)", b[:status])
 	}
-	if h[1] != cmd || (!allowStatus && status != 0) {
+	if h[1] != cmd {
 		return 0, fmt.Errorf("expected command %02x, received % x", cmd, h)
 	}
 	return status, nil
+}
+
+func (l *Link) expect(cmd byte, allowStatus bool) (uint16, error) {
+	status, err := l.header(cmd)
+	if err == nil && !allowStatus && status != 0 {
+		return 0, fmt.Errorf("unexpected status %04x for command %02x", status, cmd)
+	}
+	return status, err
 }
 
 func (l *Link) Probe() error {

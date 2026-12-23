@@ -1,0 +1,98 @@
+package dbus
+
+import (
+	"bytes"
+	"io"
+	"testing"
+	"testing/iotest"
+
+	"tico/internal/tifile"
+)
+
+// Simulate the calculator's response to a single REQ.
+func repliesFor(h, data []byte) []byte {
+	var b bytes.Buffer
+	packet := func(cmd byte, payload []byte) {
+		b.Write(le.AppendUint16([]byte{0x88, cmd}, uint16(len(payload))))
+		if len(payload) > 0 {
+			b.Write(payload)
+			b.Write(le.AppendUint16(nil, tifile.Checksum(payload)))
+		}
+	}
+	packet(ack, nil)
+	packet(variable, h)
+	packet(ack, nil)
+	packet(xdp, append(make([]byte, 4), data...))
+	packet(eot, nil)
+	return b.Bytes()
+}
+
+func TestVerify(t *testing.T) {
+	p := tifile.Program{Name: `main\tc5ef7fb`, BaseType: 0x12, Type: 0x12, Data: []byte("\x00\x1b()\rPrgm\r\r\rEndPrgm\x00\x00\x08\x19\xe4\xe5\x00\x00\x08\xdc")}
+	// Voyage 200 returns just the basename and a trailing flag.
+	h := []byte{29, 0, 0, 0, 0x12, 8, 't', 'c', '5', 'e', 'f', '7', 'f', 'b', 0}
+	replies := repliesFor(h, p.Data)
+	var out, trace bytes.Buffer
+	l := New(stream{iotest.OneByteReader(bytes.NewReader(replies)), &out})
+	l.Trace = &trace
+	if err := l.Verify(p); err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(trace.Bytes(), []byte("tc5ef7fb")) || bytes.Contains(trace.Bytes(), p.Data) {
+		t.Fatal("payload leaked into trace")
+	}
+	if !bytes.HasPrefix(out.Bytes(), append([]byte{8, req, 19, 0, 0, 0, 0, 0, 0x12, 13}, p.Name...)) || !bytes.HasSuffix(out.Bytes(), []byte{8, ack, 0, 0, 8, cts, 0, 0, 8, ack, 0, 0, 8, ack, 0, 0}) {
+		t.Fatalf("bad request sequence % x", out.Bytes())
+	}
+	reject := func(b []byte) {
+		t.Helper()
+		if New(stream{bytes.NewReader(b), io.Discard}).Verify(p) == nil {
+			t.Fatalf("accepted invalid reply % x", b)
+		}
+	}
+	for i := range replies {
+		reject(replies[:i])
+	}
+	for i := range replies {
+		bad := bytes.Clone(replies)
+		bad[i] ^= 1
+		reject(bad)
+	}
+	for _, i := range []int{0, 4, 5, 6} {
+		bad := bytes.Clone(h)
+		bad[i] ^= 1
+		reject(repliesFor(bad, p.Data))
+	}
+	bad := bytes.Clone(p.Data)
+	bad[5] ^= 1
+	reject(repliesFor(h, bad))
+}
+
+func TestDirectory(t *testing.T) {
+	// Voyage 200 directory with one folder record and four variables.
+	h := []byte{110, 0, 0, 22, 0x1a, 4, 'm', 'a', 'i', 'n', 3}
+	d := make([]byte, 110)
+	copy(d, "main")
+	d[8] = 0x1f
+	copy(d[22:], "abc")
+	copy(d[44:], "test")
+	copy(d[66:], "xyz")
+	copy(d[88:], "tc5ef7fb")
+	for name, want := range map[string]bool{"MAIN\\TC5EF7FB": true, "main\\abc": true, "main\\absent": false} {
+		var out bytes.Buffer
+		got, err := New(stream{bytes.NewReader(repliesFor(h, d)), &out}).Exists(name)
+		if err != nil || got != want {
+			t.Errorf("%s: %v %v", name, got, err)
+		}
+		if !bytes.HasPrefix(out.Bytes(), []byte{8, req, 10, 0, 0, 0, 0, 0x1b, 0x1a, 4}) {
+			t.Errorf("bad directory request % x", out.Bytes())
+		}
+	}
+	for _, i := range []int{0, 3, 4, 5, 6} {
+		bad := bytes.Clone(h)
+		bad[i] ^= 1
+		if _, err := New(stream{bytes.NewReader(repliesFor(bad, d)), io.Discard}).Exists("main\\abc"); err == nil {
+			t.Errorf("accepted invalid directory header % x", bad)
+		}
+	}
+}

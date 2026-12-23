@@ -1,6 +1,6 @@
 # Working on tico
 
-tico is a Go CLI for sending programs to the TI Voyage 200 over SilverLink. The readiness handshake works on hardware. Sending has only been tested in simulation. Use a disposable program with a fresh variable name for any requested hardware transfer test.
+tico is a Go CLI for sending programs to the TI Voyage 200 over SilverLink. Readiness, duplicate refusal and verified TI-BASIC sends work on a Voyage 200. Use a disposable program with a fresh variable name for any requested hardware transfer test.
 
 ## Code map
 
@@ -18,4 +18,4 @@ tico is a Go CLI for sending programs to the TI Voyage 200 over SilverLink. The 
 
 ## Verifying sends
 
-For a requested hardware test, confirm the destination is unused in VAR-LINK and matches `tico info`. Record the calculator model, OS version, file size and CLI result. Verify the destination and contents on the calculator even if the final acknowledgment fails. Check that a subsequent `tico probe` succeeds before another transfer.
+For a requested hardware test, use the default directory check and a fresh name. Record the calculator model, OS version if known, file size, CLI result and cleanup path. Use `tico verify FILE` to check stored contents if the final acknowledgment fails. Check that a subsequent `tico probe` succeeds before another transfer.

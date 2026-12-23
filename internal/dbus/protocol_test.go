@@ -74,7 +74,7 @@ func TestInvalidReplies(t *testing.T) {
 		want  string
 	}{
 		{"changed calculator", []byte{0x98, cts, 0, 0}, "unexpected calculator ID"},
-		{"invalid clearance", []byte{0x88, cts, 1, 0}, "expected command"},
+		{"invalid clearance", []byte{0x88, cts, 1, 0}, "unexpected status"},
 		{"empty rejection", []byte{0x88, 0x36, 0, 0}, "invalid rejection"},
 		{"oversized rejection", []byte{0x88, 0x36, 17, 0}, "invalid rejection"},
 		{"corrupt rejection", []byte{0x88, 0x36, 3, 0, 0, 0, 3, 4, 0}, "checksum mismatch"},
