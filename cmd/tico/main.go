@@ -2,8 +2,11 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"os"
+
+	"tico/internal/dbus"
+	"tico/internal/silverlink"
+	"tico/internal/tifile"
 )
 
 const usage = `Usage:
@@ -11,32 +14,19 @@ const usage = `Usage:
   tico info FILE      Validate a TI-68k program offline
   tico send FILE      Send one program or function (may overwrite the same name)`
 
-func load(path string) (program, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return program{}, err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, 65531+88+1))
-	if err != nil {
-		return program{}, err
-	}
-	return parse(b)
-}
-
 func run(args []string) error {
-	var p program
+	var p tifile.Program
 	switch {
 	case len(args) == 0 || len(args) == 1 && (args[0] == "--help" || args[0] == "-h"):
 		fmt.Println(usage)
 		return nil
 	case len(args) == 2 && (args[0] == "info" || args[0] == "send"):
 		var err error
-		p, err = load(args[1])
+		p, err = tifile.Load(args[1])
 		if err != nil {
 			return fmt.Errorf("%s: %w", args[1], err)
 		}
-		fmt.Printf("%s • %s • %s • %d bytes\n", p.name, p.model, p.kind, len(p.data))
+		fmt.Printf("%s • %s • %s • %d bytes\n", p.Name, p.Model, p.Kind, len(p.Data))
 		if args[0] == "info" {
 			return nil
 		}
@@ -44,32 +34,33 @@ func run(args []string) error {
 	default:
 		return fmt.Errorf("%s", usage)
 	}
-	c, err := openCable()
+	c, err := silverlink.Open()
 	if err != nil {
 		return err
 	}
 	defer c.Close()
-	l := link{ReadWriter: c}
-	if err := l.probe(); err != nil {
+	l := dbus.New(c)
+	if err := l.Probe(); err != nil {
 		return fmt.Errorf("readiness check: %w", err)
 	}
 	family := "Voyage 200 / TI-92 Plus"
-	if l.id == 0x98 {
+	if l.ID() == 0x98 {
 		family = "TI-89 family"
 	}
 	if args[0] == "probe" {
-		fmt.Printf("%s ready via SilverLink (ID %02x)\n", family, l.id)
+		fmt.Printf("%s ready via SilverLink (ID %02x)\n", family, l.ID())
 		return nil
 	}
-	if (p.model == "TI-89") != (l.id == 0x98) {
-		return fmt.Errorf("file targets %s, connected to %s", p.model, family)
+	if (p.Model == "TI-89") != (l.ID() == 0x98) {
+		return fmt.Errorf("file targets %s, connected to %s", p.Model, family)
 	}
-	if err := l.send(p); err != nil {
+	if err := l.Send(p); err != nil {
 		return err
 	}
-	fmt.Println("Sent", p.name)
+	fmt.Println("Sent", p.Name)
 	return nil
 }
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "tico:", err)

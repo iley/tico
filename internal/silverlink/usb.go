@@ -1,4 +1,4 @@
-package main
+package silverlink
 
 /*
 #cgo darwin CFLAGS: -I/opt/homebrew/include -I/usr/local/include
@@ -32,7 +32,7 @@ import (
 	"io"
 )
 
-type cable struct {
+type Cable struct {
 	ctx          *C.libusb_context
 	handle       *C.libusb_device_handle
 	in, out      C.uchar
@@ -46,8 +46,8 @@ func usbError(code C.int) error {
 	return fmt.Errorf("USB: %s", C.GoString(C.libusb_error_name(code)))
 }
 
-func openCable() (*cable, error) {
-	c := new(cable)
+func Open() (*Cable, error) {
+	c := new(Cable)
 	if rc := C.libusb_init(&c.ctx); rc < 0 {
 		return nil, usbError(rc)
 	}
@@ -71,12 +71,12 @@ func openCable() (*cable, error) {
 	return c, nil
 }
 
-func (c *cable) Close() {
+func (c *Cable) Close() {
 	C.libusb_release_interface(c.handle, 0)
 	C.libusb_close(c.handle)
 	C.libusb_exit(c.ctx)
 }
-func (c *cable) bulk(ep C.uchar, b []byte) (int, error) {
+func (c *Cable) bulk(ep C.uchar, b []byte) (int, error) {
 	var n C.int
 	rc := C.libusb_bulk_transfer(c.handle, ep, (*C.uchar)(&b[0]), C.int(len(b)), &n, 5000)
 	if rc < 0 {
@@ -87,7 +87,7 @@ func (c *cable) bulk(ep C.uchar, b []byte) (int, error) {
 	}
 	return int(n), nil
 }
-func (c *cable) Read(b []byte) (int, error) {
+func (c *Cable) Read(b []byte) (int, error) {
 	if len(b) == 0 {
 		return 0, nil
 	}
@@ -103,7 +103,7 @@ func (c *cable) Read(b []byte) (int, error) {
 	c.pending = c.pending[n:]
 	return n, nil
 }
-func (c *cable) Write(b []byte) (int, error) {
+func (c *Cable) Write(b []byte) (int, error) {
 	total := 0
 	for len(b) > 0 {
 		n, err := c.bulk(c.out, b[:min(1024, len(b))])

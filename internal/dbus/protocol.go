@@ -1,8 +1,11 @@
-package main
+package dbus
 
 import (
+	"encoding/binary"
 	"fmt"
 	"io"
+
+	"tico/internal/tifile"
 )
 
 const (
@@ -14,18 +17,24 @@ const (
 	eot   = 0x92
 )
 
-type link struct {
-	io.ReadWriter
+var le = binary.LittleEndian
+
+func New(rw io.ReadWriter) *Link { return &Link{rw: rw} }
+
+func (l *Link) ID() byte { return l.id }
+
+type Link struct {
+	rw io.ReadWriter
 	id byte
 }
 
-func (l *link) write(cmd byte, data []byte) error {
+func (l *Link) write(cmd byte, data []byte) error {
 	pkt := le.AppendUint16([]byte{8, cmd}, uint16(len(data)))
 	if len(data) > 0 {
 		pkt = append(pkt, data...)
-		pkt = le.AppendUint16(pkt, checksum(data))
+		pkt = le.AppendUint16(pkt, tifile.Checksum(data))
 	}
-	n, err := l.Write(pkt)
+	n, err := l.rw.Write(pkt)
 	if err == nil && n != len(pkt) {
 		return io.ErrShortWrite
 	}
@@ -33,9 +42,9 @@ func (l *link) write(cmd byte, data []byte) error {
 }
 
 // ACK uses the length field for status and has no payload.
-func (l *link) expect(cmd byte, allowStatus bool) (uint16, error) {
+func (l *Link) expect(cmd byte, allowStatus bool) (uint16, error) {
 	var h [4]byte
-	if _, err := io.ReadFull(l, h[:]); err != nil {
+	if _, err := io.ReadFull(l.rw, h[:]); err != nil {
 		return 0, err
 	}
 	if (h[0] != 0x88 && h[0] != 0x98) || (l.id != 0 && l.id != h[0]) {
@@ -48,7 +57,7 @@ func (l *link) expect(cmd byte, allowStatus bool) (uint16, error) {
 			return 0, fmt.Errorf("invalid rejection packet")
 		}
 		b := make([]byte, int(status)+2)
-		if _, err := io.ReadFull(l, b); err != nil {
+		if _, err := io.ReadFull(l.rw, b); err != nil {
 			return 0, err
 		}
 		return 0, fmt.Errorf("calculator rejected transfer (code % x)", b[:status])
@@ -59,7 +68,7 @@ func (l *link) expect(cmd byte, allowStatus bool) (uint16, error) {
 	return status, nil
 }
 
-func (l *link) probe() error {
+func (l *Link) Probe() error {
 	if err := l.write(ready, nil); err != nil {
 		return err
 	}
@@ -73,10 +82,10 @@ func (l *link) probe() error {
 	return nil
 }
 
-func (l *link) send(p program) error {
-	header := le.AppendUint32(nil, uint32(len(p.data)))
-	header = append(header, p.typ, byte(len(p.name)))
-	header = append(header, p.name...)
+func (l *Link) Send(p tifile.Program) error {
+	header := le.AppendUint32(nil, uint32(len(p.Data)))
+	header = append(header, p.Type, byte(len(p.Name)))
+	header = append(header, p.Name...)
 	header = append(header, 0)
 	if err := l.write(rts, header); err != nil {
 		return err
@@ -90,7 +99,7 @@ func (l *link) send(p program) error {
 	if err := l.write(ack, nil); err != nil {
 		return err
 	}
-	if err := l.write(xdp, append(make([]byte, 4), p.data...)); err != nil {
+	if err := l.write(xdp, append(make([]byte, 4), p.Data...)); err != nil {
 		return fmt.Errorf("data: %w", err)
 	}
 	if _, err := l.expect(ack, true); err != nil {
