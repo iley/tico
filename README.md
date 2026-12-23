@@ -31,32 +31,32 @@ Screenshots capture the 240 × 128 monochrome display. tico refuses to replace a
 
 Clock sync preserves the calculator’s date and time display formats. Run `./tico clock` to check the result.
 
-Screenshots, device information, clock reading and clock sync were tested on a Voyage 200 running AMS 3.10. The standalone listing and remote control commands have been tested with simulated replies only.
+Screenshots, device information, clock reading and clock sync were tested on a Voyage 200 running AMS 3.10. Listing a folder and sending the Home key also worked. Program launch has only been tested with simulated replies.
 
 ## Delete a variable
 
-**Deletion is permanent.** Save a copy first. Use one variable name, optionally qualified with a folder. Quote the backslash in the shell.
+**Deletion is permanent.** Save a copy first. Use one variable name, optionally qualified with a folder. Both `games/demo` and `'games\demo'` work. Quote backslashes in the shell.
 
 ```sh
 ./tico rm hello          # Targets main\hello
-./tico rm 'games\demo'   # Targets games\demo
+./tico rm games/demo     # Targets games\demo
 ```
 
-Check the displayed path, type, size and storage attribute. To confirm, type the full path exactly as shown (for example, `main\hello`) and press Enter. Press Enter alone to cancel. tico refuses folders, Flash applications and unknown types.
+Check the displayed path, type, size and storage attribute. Enter `y` or `yes` to confirm. Press Enter or type `n` to cancel. tico refuses folders, Flash applications and unknown types.
 
-tico rechecks the directory entry before deleting and verifies that the name is gone afterward. Avoid editing the variable during confirmation. The calculator deletes by name, so a replacement with identical metadata is indistinguishable. If the link fails, check `./tico ls FOLDER` before retrying. tico never retries deletion automatically.
+tico rechecks the directory entry before deleting and verifies that the name is gone afterward. Avoid editing the variable during confirmation. A replacement with identical directory metadata is indistinguishable. If the link fails, check `./tico ls FOLDER` before retrying. tico never retries deletion automatically.
 
-`rm` has only been tested with simulated calculator replies.
+Deletion was verified on a Voyage 200 running AMS 3.10 with an unlocked BASIC program and function.
 
 ## Remote control
 
 ```sh
 ./tico run hello             # Enter main\hello() on the Home screen
-./tico run 'games\demo' -2 0.5
+./tico run games/demo -2 0.5
 ./tico key ENTER             # Send a single keypress
 ```
 
-**Save any unfinished input first.** `run` goes to Home, presses CLEAR twice, types the call and presses ENTER. The default folder is `main`. Quote paths containing a backslash in the shell. Pass decimal arguments separated by spaces. The full call can contain up to 255 characters.
+**Save any unfinished input first.** `run` goes to Home, presses CLEAR twice, types the call and presses ENTER. The default folder is `main`. Use `folder/name` or quote `'folder\name'` in the shell. Pass decimal arguments separated by spaces. The full call can contain up to 255 characters.
 
 `key` accepts a single printable ASCII character or a case-insensitive key name. Supported names are `ENTER`, `ESC`, `CLEAR`, `HOME`, `DELETE`, `SPACE`, `MODE`, `LEFT`, `RIGHT`, `UP`, `DOWN`, `NEG` (unary minus) and `F1` through `F8`.
 

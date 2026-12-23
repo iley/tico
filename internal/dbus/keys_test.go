@@ -32,6 +32,10 @@ func TestRun(t *testing.T) {
 	if err != nil || !slices.Equal(keys.codes, want) {
 		t.Fatalf("got %v, %v", keys, err)
 	}
+	slash, err := Run("games/test_1", []string{"-1", ".25"})
+	if err != nil || !slices.Equal(slash.codes, want) {
+		t.Fatalf("slash path: %v, %v", slash, err)
+	}
 	for _, path := range []string{"", "1a", "abcdefghi", `\foo`, `main\`, `a\b\c`, "a()", "a:b", "a\n"} {
 		if _, err := Run(path, nil); err == nil {
 			t.Errorf("accepted path %q", path)

@@ -10,7 +10,7 @@ import (
 )
 
 func TestRemove(t *testing.T) {
-	for _, args := range [][]string{{"rm"}, {"rm", "a", "b"}, {"rm", "*"}, {"rm", `main\`}, {"rm", "--force"}, {"rm", `a\b\c`}} {
+	for _, args := range [][]string{{"rm"}, {"rm", "a", "b"}, {"rm", "*"}, {"rm", `main\`}, {"rm", "--force"}, {"rm", `a\b\c`}, {"rm", "a/b/c"}, {"rm", "a//b"}, {"rm", "/abc"}, {"rm", "main/"}} {
 		if cmd, err := prepare(args, nil, io.Discard); err == nil || cmd != nil {
 			t.Errorf("accepted %q", args)
 		}
@@ -29,7 +29,7 @@ func TestRemove(t *testing.T) {
 		return bytes.Join([][]byte{ack, h, ack, packet(0x15, d), packet(0x92, nil)}, nil)
 	}
 	full, empty := dir(0x12), dir(0)
-	const yes = "main\\abc\n"
+	const yes = "y\n"
 	for _, tc := range []struct {
 		name, input string
 		replies     [][]byte
@@ -42,18 +42,20 @@ func TestRemove(t *testing.T) {
 		{"folder", yes, [][]byte{dir(0x1f)}, 0, "refusing"},
 		{"unknown", yes, [][]byte{dir(0xff)}, 0, "refusing"},
 		{"no input", "", [][]byte{full}, 0, "cancelled"},
-		{"partial input", `main\abc`, [][]byte{full}, 0, "cancelled"},
-		{"wrong path", "games\\abc\n", [][]byte{full}, 0, "cancelled"},
-		{"changed", yes, [][]byte{full, dir(0x13)}, 0, "changed"},
+		{"empty line", "\n", [][]byte{full}, 0, "cancelled"},
+		{"no", "n\n", [][]byte{full}, 0, "cancelled"},
+		{"partial input", "y", [][]byte{full}, 0, "cancelled"},
+		{"unexpected", "yesterday\n", [][]byte{full}, 0, "cancelled"},
+		{"changed", "Yes\n", [][]byte{full, dir(0x13)}, 0, "changed"},
 		{"missing ack", yes, [][]byte{full, full, ack}, 1, "tico ls main"},
 		{"failed verification", yes, [][]byte{full, full, ack, ack}, 1, "tico ls main"},
 		{"still present", yes, [][]byte{full, full, ack, ack, full}, 1, "still exists"},
-		{"success", yes, [][]byte{full, full, ack, ack, empty}, 1, ""},
+		{"success", "Y\n", [][]byte{full, full, ack, ack, empty}, 1, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var out, wire bytes.Buffer
-			cmd, err := prepare([]string{"rm", "abc"}, strings.NewReader(tc.input), &out)
+			cmd, err := prepare([]string{"rm", "main/abc"}, strings.NewReader(tc.input), &out)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -68,7 +70,10 @@ func TestRemove(t *testing.T) {
 			if bytes.Count(wire.Bytes(), []byte{8, 0x88}) != tc.deletes || strings.Contains(out.String(), `Deleted main\abc`) != (err == nil) {
 				t.Fatalf("output %q, sent % x", out.String(), wire.Bytes())
 			}
-			if err == nil && !strings.Contains(out.String(), `main\abc (BASIC, 128 bytes, attribute archived)`) {
+			if tc.deletes == 1 && !bytes.Contains(wire.Bytes(), append([]byte{8, 0x88, 14, 0, 0, 0, 0, 0, 0x12, 8}, `main\abc`...)) {
+				t.Fatalf("wrong delete packet: % x", wire.Bytes())
+			}
+			if err == nil && !strings.Contains(out.String(), `main\abc (BASIC, 128 bytes, archived)? [y/N]`) {
 				t.Fatal(out.String())
 			}
 		})
